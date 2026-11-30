@@ -13,6 +13,8 @@ namespace GrpcAssertions
         public static Grpc.Core.AsyncServerStreamingCall<TResponse> ServerStreamingFaulted<TResponse>(Grpc.Core.StatusCode statusCode, System.Collections.Generic.IEnumerable<TResponse> responses, string? detail = null) { }
         public static Grpc.Core.AsyncUnaryCall<TResponse> Success<TResponse>(TResponse response) { }
         public static Grpc.Core.AsyncUnaryCall<TResponse> Success<TResponse>(TResponse response, Grpc.Core.Metadata? responseHeaders, Grpc.Core.Metadata? trailers) { }
+        public static Grpc.Core.AsyncUnaryCall<TResponse> SuccessAfter<TResponse>(System.Threading.Tasks.Task gate, TResponse response, System.Threading.CancellationToken cancellationToken = default) { }
+        public static Grpc.Core.AsyncUnaryCall<TResponse> UntilCanceled<TResponse>(System.Threading.CancellationToken cancellationToken) { }
     }
     public static class GrpcExceptions
     {

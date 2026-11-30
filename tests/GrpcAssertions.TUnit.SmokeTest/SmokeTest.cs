@@ -68,4 +68,32 @@ internal sealed class SmokeTest
             .ThrowsGrpcException(StatusCode.Unavailable)
             .WithDetailContaining("connection refused", StringComparison.Ordinal);
     }
+
+    [Test]
+    public async Task GatedCallResolvesAndAnswersWhenReleased(CancellationToken cancellationToken)
+    {
+        var answer = new TaskCompletionSource();
+        var lookup = new OrderLookup(new FakeOrdersClient(
+            GrpcCallBuilder.SuccessAfter(answer.Task, new OrderReply { Customer = "ada" }, cancellationToken)));
+
+        var finding = lookup.FindCustomerAsync(42, cancellationToken);
+        await Assert.That(finding.IsCompleted).IsFalse();
+        answer.SetResult();
+
+        await Assert.That(await finding).IsEqualTo("ada");
+    }
+
+    [Test]
+    public async Task UnansweredCallResolvesAndEndsWhenCanceled(CancellationToken cancellationToken)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var lookup = new OrderLookup(new FakeOrdersClient(GrpcCallBuilder.UntilCanceled<OrderReply>(budget.Token)));
+
+        var finding = lookup.FindCustomerAsync(42, budget.Token);
+        await budget.CancelAsync();
+
+        await Assert.That(async () => await finding)
+            .ThrowsGrpcException(StatusCode.Cancelled)
+            .WithDetail("Call canceled by the client.");
+    }
 }

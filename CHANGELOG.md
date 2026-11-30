@@ -15,6 +15,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30: pending unary calls SuccessAfter and UntilCanceled
+
+### Added
+
+- **`GrpcCallBuilder.SuccessAfter<TResponse>(Task, TResponse, CancellationToken)`** builds a unary call that answers with the response once a gate task completes, so a test can hold the code under test at the call and release it. While it waits, the call behaves as a real client's call that waits for its answer: `GetStatus()` and `GetTrailers()` throw `InvalidOperationException` and the response headers have not arrived. Once the gate completes, it behaves as `Success<TResponse>(TResponse)`. A gate that faults ends the call with its exception, as `Faulted<TResponse>(Exception)` does, so setting an `RpcException` on the gate fails the call later with that status and trailers; a canceled gate fails it with a `TaskCanceledException` and `StatusCode.Cancelled`. The caller's token and disposal end a waiting call as a real client ends it: the response and headers tasks fail with an `RpcException` with `StatusCode.Cancelled` and the detail `Call canceled by the client.` or `gRPC call disposed.`, `GetStatus()` returns that status, and `GetTrailers()` keeps throwing. A token that is already canceled ends the call at once, also when the gate has already completed, and a fault of the response or headers that the caller never awaits raises no `TaskScheduler.UnobservedTaskException`. A gate keeps no ended call alive, so one gate can serve many calls. The call ends once; whatever comes after its end changes nothing.
+- **`GrpcCallBuilder.UntilCanceled<TResponse>(CancellationToken)`** builds a unary call the server never answers: it ends only when the caller's token is canceled, with `StatusCode.Cancelled` and `Call canceled by the client.`, or when it is disposed, as `SuccessAfter` does. The token is required, so a call cannot wait forever by omission; a token that is already canceled ends the call at once.
+
+### Changed
+
+- **`TUnit.Assertions`** and **`TUnit.Core`** minimum versions raised from 1.85.0 to 1.90.0, the version both packages are built and tested against. A project with one version for all its TUnit packages still gets OpenTelemetry 1.20.x and no .NET 11 packages on `net10.0`.
+- **README** has a new section on calls that answer later or never, lists the two new builders under the entry points, says which fakes report the status and trailers of a waiting call as a real client does, and links every cookbook section from the table of contents. The roadmap no longer names a server-side call-context builder as next: it waits, with the deadline and cancellation assertions, for a test suite that needs it.
+- **NuGet description** of the core package names `SuccessAfter` and `UntilCanceled`.
+
 ## [0.4.0] - 2026-11-15: faulted unary calls, .NET 11, failure-text and stream fixes
 
 ### Added
@@ -129,7 +142,8 @@ Skeleton release. Establishes the repository, the `GrpcAssertions` (core) and `G
 - **`GrpcExceptions.IsRpcException(Exception?)`** framework-agnostic predicate in the `GrpcAssertions` core package. Returns `false` for `null` and for any non-`RpcException` type. The adapter assertion is a thin wrapper over this helper, so a future xUnit, NUnit, or MSTest adapter reuses the same logic.
 - Single disclosed runtime dependency: `Grpc.Core.Api` (Apache-2.0), the package that defines the `RpcException` / `StatusCode` / `Status` types the assertions are about. It flows transitively to consumers through the core package.
 
-[unreleased]: https://github.com/JohnVerheij/GrpcAssertions.TUnit/compare/v0.4.0...HEAD
+[unreleased]: https://github.com/JohnVerheij/GrpcAssertions.TUnit/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/JohnVerheij/GrpcAssertions.TUnit/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/JohnVerheij/GrpcAssertions.TUnit/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/JohnVerheij/GrpcAssertions.TUnit/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/JohnVerheij/GrpcAssertions.TUnit/compare/v0.2.0...v0.3.0

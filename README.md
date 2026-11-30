@@ -30,6 +30,9 @@ TUnit-native gRPC assertions for .NET tests. Fluent entry points over TUnit's `A
 - [Failure diagnostics](#failure-diagnostics)
 - [Cookbook: common patterns](#cookbook-common-patterns)
   - [Replacing hand-rolled `AsyncUnaryCall<T>` factories](#replacing-hand-rolled-asyncunarycallt-factories)
+  - [Fault a call with a non-gRPC exception](#fault-a-call-with-a-non-grpc-exception)
+  - [A call that answers later, or never](#a-call-that-answers-later-or-never)
+  - [How faithful the fakes are](#how-faithful-the-fakes-are)
   - [When *not* to use `ThrowsGrpcException`](#when-not-to-use-throwsgrpcexception)
   - [Await the call against a generated client](#await-the-call-against-a-generated-client)
   - [Recipes](#recipes)
@@ -240,6 +243,8 @@ Framework-agnostic core (`GrpcAssertions` namespace), for test doubles and non-T
 | `GrpcCallBuilder.Success<T>(T response)` / `Success<T>(T, Metadata?, Metadata?)` *(v0.2.0+)* | Builds a successful `AsyncUnaryCall<T>` (response, optional response headers and trailers, terminal `OK`). The trailers accessor returns a stable instance. |
 | `GrpcCallBuilder.Faulted<T>(RpcException)` / `Faulted<T>(StatusCode, string?)` / `Faulted<T>(StatusCode, string?, Metadata)` *(v0.2.0+)* | Builds a faulted `AsyncUnaryCall<T>` surfacing the exception's status and trailers. |
 | `GrpcCallBuilder.Faulted<T>(Exception)` | Builds a faulted `AsyncUnaryCall<T>` whose response task throws that exception itself (a fault outside gRPC, such as a `TimeoutException`). An `RpcException` behaves as in its own overload. See [Fault a call with a non-gRPC exception](#fault-a-call-with-a-non-grpc-exception). |
+| `GrpcCallBuilder.SuccessAfter<T>(Task gate, T response, CancellationToken = default)` *(v0.5.0+)* | Builds a pending `AsyncUnaryCall<T>` that answers with the response once the gate task completes, so a test can hold the code under test at the call. A gate that faults fails the call with its exception; the caller's token or disposal ends a waiting call with `StatusCode.Cancelled`, as a real client does. See [A call that answers later, or never](#a-call-that-answers-later-or-never). |
+| `GrpcCallBuilder.UntilCanceled<T>(CancellationToken)` *(v0.5.0+)* | Builds a pending `AsyncUnaryCall<T>` the server never answers: it ends only when the caller's token is canceled (or the call is disposed), with `StatusCode.Cancelled`, as a real client reports it. |
 | `GrpcCallBuilder.ServerStreaming<T>(IEnumerable<T> responses)` *(v0.3.0+)* | Builds a successful `AsyncServerStreamingCall<T>` whose response stream yields the responses in order then ends with a terminal `OK`. |
 | `GrpcCallBuilder.ServerStreamingFaulted<T>(StatusCode, IEnumerable<T> responses, string? detail = null)` *(v0.3.0+)* | Builds an `AsyncServerStreamingCall<T>` that yields the responses then throws an `RpcException` on the next read. |
 | `GrpcExceptions.IsRpcException(Exception?)` | `true` when the argument is a gRPC `RpcException`; `false` for `null` or any other type. |
@@ -354,13 +359,66 @@ await Assert.That(async () => await call).Throws<TimeoutException>();
 
 The response task throws the exception itself, not wrapped. The response headers are empty, the trailers are one empty `Metadata` that the accessor returns on every call, and the status is `Unknown` with the exception message (`StatusCode.Cancelled` for an `OperationCanceledException`, the status a real client reports for a canceled call). The response task is faulted, never canceled, even for an `OperationCanceledException`: that matches a real client with `GrpcChannelOptions.ThrowOperationCanceledOnCancellation` set, whereas a real client by default faults with an `RpcException` with `StatusCode.Cancelled`, which `Faulted<T>(StatusCode.Cancelled)` builds. An `RpcException` passed through this overload behaves exactly as in `Faulted<T>(RpcException)`, so a variable typed `Exception` is safe to pass. `ThrowsGrpcException()` over such a call fails with `it threw TimeoutException: too slow`, because the exception is not an `RpcException`.
 
+### A call that answers later, or never
+
+Some tests need the code under test to wait at a call: to see what it does meanwhile, to let a second caller in, or to let a time budget run out. `SuccessAfter` answers once a gate task completes, and `UntilCanceled` never answers. Both take the token of the faked method, so the caller's cancellation ends the call as it ends a real one:
+
+```csharp
+internal sealed class GatedOrdersClient(Task gate, OrderReply reply) : Orders.OrdersClient
+{
+    public override AsyncUnaryCall<OrderReply> GetOrderAsync(OrderRequest request, CallOptions options)
+        => GrpcCallBuilder.SuccessAfter(gate, reply, options.CancellationToken);
+}
+
+internal sealed class HangingOrdersClient : Orders.OrdersClient
+{
+    public override AsyncUnaryCall<OrderReply> GetOrderAsync(OrderRequest request, CallOptions options)
+        => GrpcCallBuilder.UntilCanceled<OrderReply>(options.CancellationToken);
+}
+```
+
+The test holds the caller at the call and releases it when it is ready:
+
+```csharp
+[Test]
+public async Task FindCustomer_WaitsForTheServersAnswer(CancellationToken ct)
+{
+    var answer = new TaskCompletionSource();
+    var lookup = new OrderLookup(new GatedOrdersClient(answer.Task, new OrderReply { Customer = "ada" }));
+
+    var finding = lookup.FindCustomerAsync(42, ct);
+    await Assert.That(finding.IsCompleted).IsFalse();
+
+    answer.SetResult();
+    await Assert.That(await finding).IsEqualTo("ada");
+}
+
+[Test]
+public async Task FindCustomer_GivesUpWhenItsBudgetRunsOut(CancellationToken ct)
+{
+    var lookup = new OrderLookup(new HangingOrdersClient());
+    using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    budget.CancelAfter(TimeSpan.FromMilliseconds(50));
+
+    await Assert.That(() => lookup.FindCustomerAsync(42, budget.Token))
+        .ThrowsGrpcException(StatusCode.Cancelled)
+        .WithDetail("Call canceled by the client.");
+}
+```
+
+- **The gate decides the outcome.** `answer.SetResult()` answers with the response. `answer.SetException(new RpcException(...))` fails the call later with that status and trailers, and any other exception fails it as [`Faulted<T>(Exception)`](#fault-a-call-with-a-non-grpc-exception) does. `answer.SetCanceled()` fails the call with a `TaskCanceledException` and `StatusCode.Cancelled`.
+- **A waiting call behaves as a real one.** `GetStatus()` and `GetTrailers()` throw `InvalidOperationException` until the call ends, and the response headers arrive with the answer. When the caller's token is canceled, the response and headers tasks fail with an `RpcException` with `StatusCode.Cancelled` and the detail `Call canceled by the client.`; disposing the call does the same with `gRPC call disposed.`. In both cases `GetStatus()` returns that status and `GetTrailers()` keeps throwing, as with a real client. A token that is already canceled ends the call at once, also when the gate has already completed. A fault of the response or headers that the caller never awaits raises no `TaskScheduler.UnobservedTaskException`. A gate keeps no ended call alive, so one gate can serve many calls, also one that never completes.
+- **The call ends once.** After its end, neither the gate, the token nor disposal changes it.
+- **Counting calls stays in the fake.** To count the calls the server left waiting, or the cancels, register on the token in the fake before returning the call; the registration runs in the thread that cancels the token.
+
 ### How faithful the fakes are
 
 The builders imitate the shape of a real call, not every detail of its life cycle:
 
 - A successful or faulted unary call completes immediately. The trailers accessor returns the same `Metadata` instance on every call, as a real client does.
 - The server-streaming builders materialize the responses when the call is built, so a lazy sequence is enumerated once, at build time, and the stream can be read once.
-- The status and trailers of a call are available at once. A real client throws `InvalidOperationException` from `GetStatus()` and `GetTrailers()` until the call completes, and a fake does not reproduce that.
+- The status and trailers of a call that is built complete (`Success`, `Faulted`, and the server-streaming builders) are available at once. A real client throws `InvalidOperationException` from `GetStatus()` and `GetTrailers()` until the call completes, and these fakes do not reproduce that.
+- The pending calls (`SuccessAfter`, `UntilCanceled`) do: while they wait, and when the caller's token or disposal ends them, their status, trailers, headers and exceptions are those a real `Grpc.Net.Client` call reports. When the gate of `SuccessAfter` answers or fails the call, its response headers are empty, where a real server sends a few of its own.
 - `MoveNext` on the fake stream with a canceled token returns a canceled task, so awaiting it throws `OperationCanceledException`. A real client by default surfaces an `RpcException` with `StatusCode.Cancelled` there, so a wrapper that translates cancellation is better tested against the real client.
 
 ### When *not* to use `ThrowsGrpcException`
@@ -462,8 +520,7 @@ Every release through 1.0 is **additive** in its public API. The public API of b
 
 Scoped to what real consumer suites use; later minor releases add surface as demand appears. All additive.
 
-- **Next**: a server-side call-context builder, for unit-testing service implementations without a host.
-- **When a real call site needs it**: dedicated deadline and cancellation assertions (`ThrowsDeadlineExceeded`, `ThrowsCancelled`, `CompletesWithin`). Today `ThrowsGrpcException(StatusCode.DeadlineExceeded)` and the `IsDeadlineExceeded()` and `IsCancelled()` shorthands cover the observed use.
+- **When a real call site needs it**: a server-side call-context builder, for unit-testing service implementations without a host (the suites observed so far test their services end to end, through a host), and dedicated deadline and cancellation assertions (`ThrowsDeadlineExceeded`, `ThrowsCancelled`, `CompletesWithin`). Today `ThrowsGrpcException(StatusCode.DeadlineExceeded)` and the `IsDeadlineExceeded()` and `IsCancelled()` shorthands cover the observed use.
 - **1.0.0**: stable SemVer contract, full snapshot coverage, and an optional `GrpcAssertions.Analyzers` package.
 
 ## Family compatibility

@@ -170,6 +170,24 @@ public sealed class FakeOrdersClient(AsyncUnaryCall<OrderReply> call) : Orders.O
     public override AsyncUnaryCall<OrderReply> GetOrderAsync(OrderRequest request, CallOptions options) => call;
 }
 
+/// <summary>Stand-in for the fake client that answers once its gate completes.</summary>
+/// <param name="gate">The task the answer waits for.</param>
+/// <param name="reply">The answer.</param>
+public sealed class GatedOrdersClient(Task gate, OrderReply reply) : Orders.OrdersClient
+{
+    /// <inheritdoc/>
+    public override AsyncUnaryCall<OrderReply> GetOrderAsync(OrderRequest request, CallOptions options)
+        => GrpcCallBuilder.SuccessAfter(gate, reply, options.CancellationToken);
+}
+
+/// <summary>Stand-in for the fake client whose server never answers.</summary>
+public sealed class HangingOrdersClient : Orders.OrdersClient
+{
+    /// <inheritdoc/>
+    public override AsyncUnaryCall<OrderReply> GetOrderAsync(OrderRequest request, CallOptions options)
+        => GrpcCallBuilder.UntilCanceled<OrderReply>(options.CancellationToken);
+}
+
 /// <summary>A generated client without a channel, for the samples that call one directly.</summary>
 public sealed class StubOrdersClient : Orders.OrdersClient
 {
