@@ -179,7 +179,8 @@ public static class GrpcCallBuilder
     /// fail with an <see cref="RpcException"/> with <see cref="StatusCode.Cancelled"/> and the detail
     /// <c>Call canceled by the client.</c> or <c>gRPC call disposed.</c>, <c>GetStatus()</c> returns that status and
     /// <c>GetTrailers()</c> keeps throwing <see cref="InvalidOperationException"/>. The call ends once: after its end,
-    /// neither the gate, the token nor disposal changes it.</para>
+    /// neither the gate, the token nor disposal changes it, and the gate no longer keeps the call alive, so one gate
+    /// can serve many calls.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="gate"/> or <paramref name="response"/> is null.</exception>
     public static AsyncUnaryCall<TResponse> SuccessAfter<TResponse>(Task gate, TResponse response, CancellationToken cancellationToken = default)

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Grpc.Core;
@@ -44,6 +45,13 @@ internal sealed class PendingUnaryCall<TResponse>
 
     /// <summary>The registration on the caller's token.</summary>
     private CancellationTokenRegistration _registration;
+
+    /// <summary>The response the gate answers with; the default once the call has ended.</summary>
+    private TResponse? _answer;
+
+    /// <summary>The gate's only path to this call, cut when the call ends, so that a gate that never completes keeps
+    /// neither an ended call nor its response alive; <see langword="null"/> without a gate.</summary>
+    private StrongBox<PendingUnaryCall<TResponse>?>? _gateLink;
 
     /// <summary>Initializes a new instance of the <see cref="PendingUnaryCall{TResponse}"/> class, with the call built
     /// over this life cycle. A fault of the response or headers task is marked observed when it happens, so a caller
@@ -93,21 +101,51 @@ internal sealed class PendingUnaryCall<TResponse>
     /// </summary>
     /// <param name="gate">The task the answer waits for. An already completed gate is settled before this returns.</param>
     /// <param name="response">The answer.</param>
+    /// <remarks>The gate reaches the call only through a link that the end of the call cuts, so a gate shared by many
+    /// calls, or one that never completes, keeps none of the ended calls alive. A gate that faults after its call has
+    /// ended still has its fault marked observed.</remarks>
     internal void AnswerAfter(Task gate, TResponse response)
-        => _ = gate.ContinueWith(
-            completed => Settle(completed, response),
+    {
+        var link = new StrongBox<PendingUnaryCall<TResponse>?>(this);
+        lock (_sync)
+        {
+            if (_status is null)
+            {
+                _answer = response;
+                _gateLink = link;
+            }
+            else
+            {
+                // An already canceled token ended the call in Start, before the link existed.
+                link.Value = null;
+            }
+        }
+
+        // The continuation captures the link, never this call.
+        _ = gate.ContinueWith(
+            completed =>
+            {
+                _ = completed.Exception;
+                link.Value?.Settle(completed);
+            },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
+    }
 
-    /// <summary>Ends the call with the outcome of the completed <paramref name="gate"/>.</summary>
+    /// <summary>Ends the call with the outcome of the completed <paramref name="gate"/>, unless it has ended.</summary>
     /// <param name="gate">The completed gate.</param>
-    /// <param name="response">The answer for a gate that completed successfully.</param>
-    private void Settle(Task gate, TResponse response)
+    private void Settle(Task gate)
     {
+        TResponse? response;
+        lock (_sync)
+        {
+            response = _answer;
+        }
+
         if (gate.IsCompletedSuccessfully)
         {
-            Answer(response);
+            Answer(response!);
         }
         else if (gate.Exception is { } faults)
         {
@@ -171,7 +209,8 @@ internal sealed class PendingUnaryCall<TResponse>
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
 
-    /// <summary>Records the end of the call when it has not ended yet, and stops listening to the caller's token.</summary>
+    /// <summary>Records the end of the call when it has not ended yet, stops listening to the caller's token, and cuts the
+    /// gate's link to the call.</summary>
     /// <param name="status">The final status.</param>
     /// <param name="trailers">The trailers, or <see langword="null"/> when the client ended the call.</param>
     /// <returns><see langword="true"/> when this ended the call; <see langword="false"/> when it had ended before.</returns>
@@ -188,6 +227,8 @@ internal sealed class PendingUnaryCall<TResponse>
             _status = status;
             _trailers = trailers;
             registration = _registration;
+            _answer = default;
+            _gateLink?.Value = null;
         }
 
         registration.Unregister();
