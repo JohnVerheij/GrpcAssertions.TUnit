@@ -481,7 +481,7 @@ await Assert.That(() => client.GetOrderAsync(request, ct)).ThrowsGrpcException()
 ```csharp
 RpcException observed = await Assert.That(() => client.GetOrderAsync(request, ct))
     .ThrowsGrpcException();
-Console.WriteLine($"gRPC call failed with {observed.StatusCode}");
+TestContext.Current?.OutputWriter.WriteLine($"gRPC call failed with {observed.StatusCode}");
 ```
 
 **Assert a benign-error swallow** (the client catches a known `RpcException` and completes):
