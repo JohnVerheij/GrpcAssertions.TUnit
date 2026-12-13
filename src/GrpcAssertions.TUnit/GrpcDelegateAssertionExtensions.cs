@@ -21,7 +21,8 @@ public static class GrpcDelegateAssertionExtensions
     /// </summary>
     /// <typeparam name="TValue">The evaluated value type of the delegate under assertion.</typeparam>
     /// <param name="source">The delegate assertion source.</param>
-    /// <returns>A <see cref="GrpcExceptionAssertion"/> for further chaining.</returns>
+    /// <returns>A <see cref="GrpcExceptionAssertion"/> for further chaining. When the assertion passes,
+    /// awaiting the chain yields the thrown <see cref="RpcException"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
     public static GrpcExceptionAssertion ThrowsGrpcException<TValue>(this IDelegateAssertionSource<TValue> source)
     {
@@ -37,7 +38,8 @@ public static class GrpcDelegateAssertionExtensions
     /// <typeparam name="TValue">The evaluated value type of the delegate under assertion.</typeparam>
     /// <param name="source">The delegate assertion source.</param>
     /// <param name="expected">The expected gRPC status code.</param>
-    /// <returns>A <see cref="GrpcExceptionAssertion"/> for further chaining.</returns>
+    /// <returns>A <see cref="GrpcExceptionAssertion"/> for further chaining. When the assertion passes,
+    /// awaiting the chain yields the thrown <see cref="RpcException"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
     public static GrpcExceptionAssertion ThrowsGrpcException<TValue>(this IDelegateAssertionSource<TValue> source, StatusCode expected)
     {
