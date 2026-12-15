@@ -479,9 +479,9 @@ await Assert.That(() => client.GetOrderAsync(request, ct)).ThrowsGrpcException()
 **Probe a failure and log its status** (awaiting a passing chain yields the `RpcException`):
 
 ```csharp
-RpcException observed = await Assert.That(() => client.GetOrderAsync(request, ct))
+var observed = await Assert.That(() => client.GetOrderAsync(request, ct))
     .ThrowsGrpcException();
-TestContext.Current?.OutputWriter.WriteLine($"gRPC call failed with {observed.StatusCode}");
+TestContext.Current?.OutputWriter.WriteLine($"gRPC call failed with {observed!.StatusCode}");
 ```
 
 **Assert a benign-error swallow** (the client catches a known `RpcException` and completes):
