@@ -361,7 +361,7 @@ The response task throws the exception itself, not wrapped. The response headers
 
 ### A call that answers later, or never
 
-Some tests need the code under test to wait at a call: to see what it does meanwhile, to let a second caller in, or to let a time budget run out. `SuccessAfter` answers once a gate task completes, and `UntilCanceled` never answers. Both take the token of the faked method, so the caller's cancellation ends the call as it ends a real one:
+Some tests need the code under test to wait at a call: to see what it does meanwhile, to let a second caller in, or to let a time budget run out. `SuccessAfter` answers once a gate task completes, and `UntilCanceled` never answers. Both take the token of the faked method, so the caller's cancellation ends the call as it ends a real one. The token argument of `SuccessAfter` is optional: omit it (or pass `CancellationToken.None`) when the scenario is that the server had already sent the answer when the caller gave up. The call still answers when the gate opens, and the caller's token does not end it.
 
 ```csharp
 internal sealed class GatedOrdersClient(Task gate, OrderReply reply) : Orders.OrdersClient
@@ -474,6 +474,14 @@ await Assert.That(() => client.GetOrderAsync(request, ct))
 
 ```csharp
 await Assert.That(() => client.GetOrderAsync(request, ct)).ThrowsGrpcException();
+```
+
+**Probe a failure and log its status** (awaiting a passing chain yields the `RpcException`):
+
+```csharp
+var observed = await Assert.That(() => client.GetOrderAsync(request, ct))
+    .ThrowsGrpcException();
+TestContext.Current?.OutputWriter.WriteLine($"gRPC call failed with {observed!.StatusCode}");
 ```
 
 **Assert a benign-error swallow** (the client catches a known `RpcException` and completes):
