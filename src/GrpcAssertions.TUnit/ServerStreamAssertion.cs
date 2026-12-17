@@ -105,7 +105,7 @@ public sealed class ServerStreamAssertion<TResponse> : Assertion<AsyncServerStre
     {
         if (metadata.Exception is not null)
         {
-            return AssertionResult.Failed(FailureText.DescribeThrown(metadata.Exception));
+            return AssertionResult.Failed(FailureText.DescribeThrown(metadata.Exception), metadata.Exception);
         }
 
         var call = metadata.Value;
@@ -126,7 +126,7 @@ public sealed class ServerStreamAssertion<TResponse> : Assertion<AsyncServerStre
         {
             return AssertionResult.Failed(string.Concat(
                 "the stream faulted after ", items.Count.ToString(CultureInfo.InvariantCulture),
-                " item(s) with ", GrpcOutcomeRendering.Describe(ex)));
+                " item(s) with ", GrpcOutcomeRendering.Describe(ex)), ex);
         }
 
         var failure = Validate(items);
