@@ -188,7 +188,7 @@ public sealed class GrpcExceptionAssertion : Assertion<RpcException>
     {
         if (metadata.Exception is not null)
         {
-            return Task.FromResult(AssertionResult.Failed(FailureText.DescribeThrown(metadata.Exception)));
+            return Task.FromResult(AssertionResult.Failed(FailureText.DescribeThrown(metadata.Exception), metadata.Exception));
         }
 
         var rpc = metadata.Value;
@@ -199,18 +199,18 @@ public sealed class GrpcExceptionAssertion : Assertion<RpcException>
 
         if (_expectedStatus is StatusCode expected && rpc.StatusCode != expected)
         {
-            return Task.FromResult(AssertionResult.Failed(string.Concat("it threw ", GrpcOutcomeRendering.Describe(rpc))));
+            return Task.FromResult(AssertionResult.Failed(string.Concat("it threw ", GrpcOutcomeRendering.Describe(rpc)), rpc));
         }
 
         if (_hasDetailCheck && !DetailMatches(rpc))
         {
-            return Task.FromResult(AssertionResult.Failed(string.Concat("it threw ", GrpcOutcomeRendering.Describe(rpc))));
+            return Task.FromResult(AssertionResult.Failed(string.Concat("it threw ", GrpcOutcomeRendering.Describe(rpc)), rpc));
         }
 
         if (_expectedTrailers.Exists(expectation => !TrailerMatches(rpc.Trailers, expectation)))
         {
             return Task.FromResult(AssertionResult.Failed(string.Concat(
-                "it threw ", GrpcOutcomeRendering.Describe(rpc), DescribeTrailers(rpc.Trailers))));
+                "it threw ", GrpcOutcomeRendering.Describe(rpc), DescribeTrailers(rpc.Trailers)), rpc));
         }
 
         return Task.FromResult(AssertionResult.Passed);

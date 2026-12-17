@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`DoesNotThrowGrpcException`**, **`ThrowsGrpcException`** and **`Streams`** lost the exception behind a failure: an exception that was not expected, an `RpcException` with another status, detail or trailer than expected, and one that ended a stream. It is now the inner exception, so the test output shows its stack trace.
+
 ## [0.5.0] - 2026-11-30: pending unary calls SuccessAfter and UntilCanceled
 
 ### Added

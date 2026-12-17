@@ -32,12 +32,12 @@ public sealed class GrpcDoesNotThrowAssertion<TValue> : Assertion<TValue>
         var exception = metadata.Exception;
         if (exception is RpcException rpc)
         {
-            return Task.FromResult(AssertionResult.Failed(string.Concat("it threw ", GrpcOutcomeRendering.Describe(rpc))));
+            return Task.FromResult(AssertionResult.Failed(string.Concat("it threw ", GrpcOutcomeRendering.Describe(rpc)), rpc));
         }
 
         if (exception is not null)
         {
-            return Task.FromResult(AssertionResult.Failed(FailureText.DescribeThrown(exception)));
+            return Task.FromResult(AssertionResult.Failed(FailureText.DescribeThrown(exception), exception));
         }
 
         return Task.FromResult(AssertionResult.Passed);

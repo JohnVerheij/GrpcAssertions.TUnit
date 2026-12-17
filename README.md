@@ -273,9 +273,11 @@ Expected the gRPC call not to throw an RpcException
 but it threw RpcException with StatusCode Unavailable, Detail "connection refused"
 ```
 
-The actual `Status.Detail` in the rendered outcome is truncated at `GrpcOutcomeRendering.MaxDetailLength` (200 UTF-16 code units) with a horizontal-ellipsis suffix, so a verbose server detail does not flood the test output. The cut never splits a surrogate pair: when an emoji or another supplementary character straddles the limit, it is dropped whole and the rendered detail is one unit shorter. The expected detail and trailer values are not truncated.
+The actual `Status.Detail` in the failure message is truncated at `GrpcOutcomeRendering.MaxDetailLength` (200 UTF-16 code units) with a horizontal-ellipsis suffix, so a verbose server detail does not bury the rest of the message. The cut never splits a surrogate pair: when an emoji or another supplementary character straddles the limit, it is dropped whole and the rendered detail is one unit shorter. The expected detail and trailer values are not truncated.
 
 A carriage return or line feed in a status detail, an exception message, or a trailer key or value (actual or expected) is rendered as the two characters backslash and `r` or `n`, so each clause of a failure message stays on one line.
+
+The exception behind a failure is its inner exception, so the test output also shows it after the message, with its stack trace and the full status detail as the server sent it.
 
 ## Cookbook: common patterns
 
