@@ -24,6 +24,7 @@ jobs:
       package: GrpcAssertions
       license-allowlist: Grpc.Core.Api=Apache-2.0
       readme-samples: enforce
+      test-macos: false   # nothing in the package differs on macOS, and its runners are scarce
       release: true
     permissions:
       contents: read
