@@ -15,9 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-25: failures keep the exception that caused them
+
+### Changed
+
+- **Docs:** the README says when to leave out the token of `SuccessAfter`. The README and the XML documentation say that an awaited `ThrowsGrpcException` returns the `RpcException`.
+- **`TUnit.Assertions`** and **`TUnit.Core`** minimum versions raised from 1.90.0 to 1.95.10.
+
 ### Fixed
 
-- **`DoesNotThrowGrpcException`**, **`ThrowsGrpcException`** and **`Streams`** lost the exception behind a failure: an exception that was not expected, an `RpcException` with another status, detail or trailer than expected, and one that ended a stream. It is now the inner exception, so the test output shows its stack trace.
+- **`DoesNotThrowGrpcException`**, **`ThrowsGrpcException`** and **`Streams`** lost the exception behind a failure: an exception that was not expected, an `RpcException` with another status, detail or trailer than expected, and one that ended a stream. It is now the inner exception, so the test output shows its stack trace. **`IsRpcException`** keeps the exception of a source that threw in the same way.
 
 ## [0.5.0] - 2026-11-30: pending unary calls SuccessAfter and UntilCanceled
 
@@ -146,7 +153,8 @@ Skeleton release. Establishes the repository, the `GrpcAssertions` (core) and `G
 - **`GrpcExceptions.IsRpcException(Exception?)`** framework-agnostic predicate in the `GrpcAssertions` core package. Returns `false` for `null` and for any non-`RpcException` type. The adapter assertion is a thin wrapper over this helper, so a future xUnit, NUnit, or MSTest adapter reuses the same logic.
 - Single disclosed runtime dependency: `Grpc.Core.Api` (Apache-2.0), the package that defines the `RpcException` / `StatusCode` / `Status` types the assertions are about. It flows transitively to consumers through the core package.
 
-[unreleased]: https://github.com/JohnVerheij/GrpcAssertions.TUnit/compare/v0.5.0...HEAD
+[unreleased]: https://github.com/JohnVerheij/GrpcAssertions.TUnit/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/JohnVerheij/GrpcAssertions.TUnit/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JohnVerheij/GrpcAssertions.TUnit/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/JohnVerheij/GrpcAssertions.TUnit/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/JohnVerheij/GrpcAssertions.TUnit/compare/v0.3.0...v0.3.1
