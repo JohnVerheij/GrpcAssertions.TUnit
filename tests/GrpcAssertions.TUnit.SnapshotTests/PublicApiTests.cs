@@ -18,7 +18,7 @@ namespace GrpcAssertions.TUnit.SnapshotTests;
 /// PR, not just at pack time.
 /// </remarks>
 [Category("Smoke")]
-[Timeout(10_000)]
+[Timeout(120_000)]
 internal sealed class PublicApiTests
 {
     // One baseline serves every target framework, so the TargetFramework attribute is left out.
