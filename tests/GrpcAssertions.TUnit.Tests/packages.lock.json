@@ -135,7 +135,7 @@
       "grpcassertions.tunit": {
         "type": "Project",
         "dependencies": {
-          "GrpcAssertions": "[0.5.0, )",
+          "GrpcAssertions": "[0.5.1, )",
           "TUnit.Assertions": "[1.95.10, )",
           "TUnit.Core": "[1.95.10, )"
         }
@@ -293,7 +293,7 @@
       "grpcassertions.tunit": {
         "type": "Project",
         "dependencies": {
-          "GrpcAssertions": "[0.5.0, )",
+          "GrpcAssertions": "[0.5.1, )",
           "TUnit.Assertions": "[1.95.10, )",
           "TUnit.Core": "[1.95.10, )"
         }
